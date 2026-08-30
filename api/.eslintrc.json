@@ -18,5 +18,12 @@
   },
   "rules": {
     "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/__tests__/**/*.ts"],
+      "env": { "jest": true },
+      "parserOptions": { "project": "./tsconfig.jest.json" }
+    }
+  ]
 }
