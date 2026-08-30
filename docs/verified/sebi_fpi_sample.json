@@ -1,0 +1,80 @@
+{
+  "_fixture_note": "Obtained via the WebFetch tool against SEBI's public FPI/Deemed-FPI registry search page (direct curl/requests to sebi.gov.in and fpi.nsdl.co.in were blocked at this sandbox's egress proxy with a 403 policy denial -- see NSE_API_NOTES.md). This is a partial extract of the first page of results as relayed by the fetch tool, not a raw HTTP byte capture, and should be treated as lower-confidence than the NSE CSV fixtures.",
+  "source_url": "https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=29",
+  "page_record_count_text_observed": "1 to 25 of 11703 records",
+  "as_of_date_observed_on_page": "August 29, 2026",
+  "column_headers_observed": ["Name", "Registration No.", "Address", "Validity", "Country Name"],
+  "data_rows_observed": [
+    {
+      "Name": "1199 SEIU Greater New York Pension Fund",
+      "Registration No.": "INUSFP170516",
+      "Address": "498 Seventh Avenue, New York NY, 10018",
+      "Validity": "Jul 08, 2016 - Jul 10, 2028",
+      "Country Name": "UNITED STATES OF AMERICA"
+    },
+    {
+      "Name": "1199 SEIU Health Care Employees Pension Fund",
+      "Registration No.": "INUSFP170616",
+      "Address": "498 Seventh Avenue, New York, NY, 10018",
+      "Validity": "Jul 08, 2016 - Jul 10, 2028",
+      "Country Name": "UNITED STATES OF AMERICA"
+    },
+    {
+      "Name": "1199 SEIU Home Care Employees Pension Fund",
+      "Registration No.": "INUSFP174216",
+      "Address": "498 Seventh Avenue, New York, NY, 10018",
+      "Validity": "Jul 14, 2016 - Jul 14, 2028",
+      "Country Name": "UNITED STATES OF AMERICA"
+    },
+    {
+      "Name": "12 Flags Global Master Fund Limited",
+      "Registration No.": "INCYFP024226",
+      "Address": "Walkers Corporate Limited, 190 Elgin Avenue George Town, Grand Cayman, KY1-9008",
+      "Validity": "Mar 27, 2026 - Mar 26, 2029",
+      "Country Name": null
+    },
+    {
+      "Name": "1290 Funds – 1290 Loomis Sayles Multi-Asset Income Fund",
+      "Registration No.": "INUSFP108725",
+      "Address": "1345, Avenue of the Americas, New York, 10105",
+      "Validity": "Oct 17, 2025 - Oct 16, 2028",
+      "Country Name": null
+    },
+    {
+      "Name": "1729 CAPITAL",
+      "Registration No.": "INMUFP054918",
+      "Address": "C/O APEX FUND AND CORPORATE SERVICES (MAURITIUS) LTD., LOT 15 A3, 1st FLOOR CYBERCITY, EBENE, 72201",
+      "Validity": "Aug 16, 2018 - Aug 15, 2027",
+      "Country Name": null
+    },
+    {
+      "Name": "1895 AANDELEN MACRO OPPORTUNITIES FONDS",
+      "Registration No.": "INNLFP084221",
+      "Address": "1, AMSTELPLEIN, AMSTERDAM, AMSTERDAM, 1096HA",
+      "Validity": "Nov 02, 2021 - Nov 01, 2027",
+      "Country Name": null
+    },
+    {
+      "Name": "1895 AANDELEN THEMATIC OPPORTUNITIES FONDS",
+      "Registration No.": "INNLFP084321",
+      "Address": "1, AMSTELPLEIN, NA, AMSTERDAM, 1096HA",
+      "Validity": "Nov 02, 2021 - Nov 01, 2027",
+      "Country Name": null
+    },
+    {
+      "Name": "1895 OBLIGATIES OPPORTUNITIES FONDS",
+      "Registration No.": "INNLFP015123",
+      "Address": "1, AMSTELPLEIN, NA, AMSTERDAM, 1096HA",
+      "Validity": "Mar 15, 2023 - Mar 14, 2029",
+      "Country Name": null
+    },
+    {
+      "Name": "1895 WERELD AANDELEN ENHANCED INDEX FONDS",
+      "Registration No.": "INNLFP090020",
+      "Address": "1, AMSTELPLEIN, AMSTERDAM, AMSTERDAM, 1096HA",
+      "Validity": "Dec 04, 2020 - Dec 03, 2026",
+      "Country Name": null
+    }
+  ],
+  "known_gaps": "Country Name was only populated by the fetch tool for the first 3 rows; rows 4-10 omitted it in the tool's response even though the column header list includes it -- left null rather than guessed. Only 10 of the 25 rows on the first results page were relayed. Pagination beyond page 1 was not attempted."
+}

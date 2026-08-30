@@ -1,0 +1,31 @@
+{
+  "_fixture_note": "This file does NOT contain real historical bulk/block deal rows. It records the actual, reproducible response NSE's historical API gave from this environment for every historical query attempted, across three different date ranges (see requests_attempted). Saved verbatim (as returned by the WebFetch tool, which was the only fetch path that could reach nseindia.com at all from this sandbox -- direct curl/requests/nsepython calls to this same host were blocked earlier in the network chain, see NSE_API_NOTES.md).",
+  "requests_attempted": [
+    {
+      "url": "https://www.nseindia.com/api/historical/bulk-deals?from=01-08-2026&to=30-08-2026",
+      "range_days_approx": 29
+    },
+    {
+      "url": "https://www.nseindia.com/api/historical/bulk-deals?from=01-07-2026&to=28-08-2026",
+      "range_days_approx": 58
+    },
+    {
+      "url": "https://www.nseindia.com/api/historical/bulk-deals?from=01-06-2015&to=31-05-2026",
+      "range_days_approx": 4017
+    }
+  ],
+  "response_observed_for_every_range_above": {
+    "meta": {
+      "robots": "noindex, nofollow",
+      "title": "NSE India"
+    },
+    "content": {
+      "heading": "Service Temporarily Unavailable",
+      "message": "This site is not accessible in your region at the moment.",
+      "additional_text": "We appreciate your patience and will be back soon.",
+      "support_instruction": "If you face this issue for more than 24 hrs, kindly write to us at:",
+      "contact_email": "nsewebmaster@nse.co.in"
+    }
+  },
+  "conclusion": "Could NOT confirm or refute the ~1-year-per-query cap described in PRD section 5, because the historical endpoint returned the identical region-block/anti-bot error page for a 29-day range, a 58-day range, AND an 11-year range -- i.e. the failure is not range-size-dependent, it blocks this endpoint entirely from this environment regardless of date span."
+}
