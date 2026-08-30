@@ -1,0 +1,4 @@
+# Shell scripts run on a Linux EC2 host (infra/backup/pg_backup_to_s3.sh) —
+# force LF line endings regardless of the committer's platform/git config,
+# so a CRLF-mangled shebang never silently breaks it there.
+*.sh text eol=lf
