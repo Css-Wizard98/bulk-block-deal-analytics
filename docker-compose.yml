@@ -1,8 +1,60 @@
-# Phase 0 (Track B) scaffold. Per PRD §9/§13: self-hosted Postgres + the
-# Node API run in Docker Compose on a single EC2 instance. The `postgres`
-# service is runnable today with the locked migration applying cleanly.
-# `api`, `ingestion`, and `frontend` are minimal placeholders that build
-# and run, to be filled in during Phase 1 (Agents 1-4).
+# Finalized by Agent 4 (Infra) in Phase 1, per PRD §9/§13 and Execution
+# Plan §5. Builds on the Phase 0 (Track B) scaffold: `postgres` was already
+# real/runnable; this pass adds healthchecks/wiring for `api`/`frontend`
+# and documents the scheduling decision for `ingestion` below.
+#
+# ---------------------------------------------------------------------------
+# SCHEDULING DECISION (PRD §5/G2: daily ingestion ~10pm IST)
+# ---------------------------------------------------------------------------
+# Chosen: a HOST crontab entry that runs `docker compose run --rm ingestion`
+# once nightly. NOT a cron daemon baked into the ingestion image. Reasoning:
+#
+#   1. Memory: PRD §14 flags the target EC2 instance as 1GB-RAM class,
+#      running Postgres + API concurrently. A long-lived container just to
+#      host a cron daemon (e.g. supervisord+cron) that sleeps ~23h50m/day
+#      and wakes for a few minutes is pure overhead on a memory-constrained
+#      box, for a job Linux's own cron already does for free.
+#   2. Compose has no native scheduler primitive — "cron inside Compose"
+#      always means bolting on an extra process/sidecar. Host cron is one
+#      less moving part to keep alive and monitor.
+#   3. Matches the shape already set by the Phase 0 scaffold: `ingestion`
+#      is `restart: "no"` (run-to-completion), not `unless-stopped` like
+#      the long-running `api`/`frontend`/`postgres` services. A host-cron-
+#      triggered `docker compose run` is the natural fit for a
+#      run-to-completion container; a resident cron daemon would fight that
+#      shape (it'd need `restart: unless-stopped` to stay alive, undoing
+#      the placeholder's intent).
+#   4. Host cron's logs/state are simple to inspect from the EC2 instance
+#      itself (a log file + `ingestion_runs` DB rows) without exec-ing into
+#      a container to check on an internal scheduler's health.
+#
+# The actual crontab line lives on the EC2 host (installed by the runbook
+# at infra/runbooks/ec2_provisioning.md, Step 8), not in this file — Compose
+# files aren't cron's business. See that runbook for the exact line and the
+# UTC/IST time math.
+#
+# IMPORTANT / FLAGGED (not silently assumed): `docker compose run --rm
+# ingestion` (no command override) runs whatever the ingestion image's
+# default CMD is. As of this Phase 0 scaffold, that CMD is still Track B's
+# placeholder (prints a version string and exits 0) — see ingestion/
+# Dockerfile's own comment: "Real scheduling ... is Agent 4's job in Phase
+# 1, once Agent 1 has real scripts to call." Agent 1 (ingestion, built in
+# a parallel worktree) owns replacing that CMD with the real daily-fetch
+# entrypoint (i.e. something that actually calls `run_daily()` in
+# ingestion/src/ingestion/daily.py, which today has no `if __name__ ==
+# "__main__"` guard — calling it via `python -m ingestion.daily` would
+# currently import the module and do nothing). This compose file and the
+# crontab it documents assume Agent 1 wires the image CMD to the daily job;
+# I have NOT modified Agent 1's ingestion package to add that guard myself,
+# since it's outside Agent 4's scope and risks colliding with Agent 1's own
+# in-progress work. This is a real Phase 2 integration dependency, flagged
+# here rather than papered over.
+#
+# The one-time 10-year backfill (Execution Plan §7, Phase 3) is
+# deliberately NOT wired into any cron — it's a long-running, monitored,
+# human-supervised one-off, run manually via e.g.
+# `docker compose run --rm ingestion python -m ingestion.backfill`
+# (exact invocation TBD by Agent 1's real CLI surface).
 
 services:
   postgres:
@@ -17,7 +69,12 @@ services:
       POSTGRES_PASSWORD: bulkblock_dev_password
       POSTGRES_DB: bulk_block_deals
     ports:
-      - "5432:5432"
+      # Bound to loopback only: Postgres doesn't need to be reachable from
+      # outside the host (API + ingestion reach it over the internal Compose
+      # network via the `postgres` service name). Publishing on 127.0.0.1
+      # keeps `psql`/pgAdmin-from-the-host convenient without depending
+      # solely on the EC2 security group to keep 5432 closed.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -38,13 +95,36 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      # node:20-slim has no curl/wget by default; use Node's own http client
+      # (already present in the image) against the /health route Track B's
+      # placeholder api/src/index.ts already implements.
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "require('http').get('http://localhost:3000/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   ingestion:
     build:
       context: ./ingestion
+    # Run-to-completion job container, not a long-lived service — see the
+    # SCHEDULING DECISION comment above. Triggered by host cron
+    # (`docker compose run --rm ingestion`), never left running via
+    # `docker compose up`.
     restart: "no"
     environment:
       DATABASE_URL: postgres://bulkblock:bulkblock_dev_password@postgres:5432/bulk_block_deals
+      # NSE trade dates are IST calendar dates. Pinning the container's own
+      # clock/timezone to IST means any "what is today's date" logic in the
+      # daily-fetch job (Agent 1's code) reflects the same trading day a
+      # human in India would expect, regardless of the host's own timezone
+      # (the runbook keeps the EC2 host itself on UTC, the sysadmin default).
+      TZ: Asia/Kolkata
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,7 +136,20 @@ services:
     ports:
       - "5173:5173"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      # `serve` has no built-in healthcheck; reuse the same Node-http trick
+      # against the static server's own port.
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "require('http').get('http://localhost:5173',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   pgdata:
