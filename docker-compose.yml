@@ -139,13 +139,15 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      # `serve` has no built-in healthcheck; reuse the same Node-http trick
-      # against the static server's own port.
-      test:
-        - "CMD"
-        - "node"
-        - "-e"
-        - "require('http').get('http://localhost:5173',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+      # nginx:alpine (Phase 2 fix, replacing the old `serve`-based
+      # placeholder) has no Node runtime in its final stage, but does
+      # ship busybox wget. Target 127.0.0.1 explicitly, not `localhost` --
+      # this custom server block only has a `listen 5173;` (IPv4) with no
+      # IPv6 listener, and the container's `localhost` resolves to `::1`
+      # first, so `wget http://localhost:5173/` gets connection-refused
+      # even though nginx is up and reachable on IPv4 (confirmed live
+      # during Phase 2 integration).
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173/"]
       interval: 10s
       timeout: 5s
       retries: 5
