@@ -1,0 +1,62 @@
+# Phase 0 (Track B) scaffold. Per PRD §9/§13: self-hosted Postgres + the
+# Node API run in Docker Compose on a single EC2 instance. The `postgres`
+# service is runnable today with the locked migration applying cleanly.
+# `api`, `ingestion`, and `frontend` are minimal placeholders that build
+# and run, to be filled in during Phase 1 (Agents 1-4).
+
+services:
+  postgres:
+    # Migrations are applied explicitly (e.g. `psql -f infra/db/migrations/0001_init.sql`,
+    # or a real migration runner in Phase 1) rather than via docker-entrypoint-initdb.d,
+    # so re-applying/iterating on migrations during development doesn't silently
+    # auto-run only once and diverge from what's actually been verified.
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bulkblock
+      POSTGRES_PASSWORD: bulkblock_dev_password
+      POSTGRES_DB: bulk_block_deals
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bulkblock -d bulk_block_deals"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://bulkblock:bulkblock_dev_password@postgres:5432/bulk_block_deals
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ingestion:
+    build:
+      context: ./ingestion
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://bulkblock:bulkblock_dev_password@postgres:5432/bulk_block_deals
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

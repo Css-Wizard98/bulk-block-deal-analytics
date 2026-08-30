@@ -1,0 +1,439 @@
+openapi: 3.0.3
+info:
+  title: Bulk/Block Deal Analytics Platform API
+  description: >
+    Read-heavy REST API over the Postgres schema defined in
+    infra/db/migrations/0001_init.sql. Every endpoint here traces to a row
+    in Bulk_Block_Deal_Analytics_PRD.md §10 (API Surface). Every schema
+    field traces to a column in PRD §8 (Data Model), or to an aggregate
+    explicitly named in a §10 "Purpose" cell (e.g. "summary stats",
+    "followed status", "5 most-recent transactions"). No speculative
+    fields or endpoints have been added beyond that. Single-user app per
+    PRD §3/NG3 — no authentication is modeled.
+  version: "0.1.0"
+servers:
+  - url: /api
+
+tags:
+  - name: deals
+  - name: investors
+  - name: stocks
+  - name: home
+
+paths:
+  /deals:
+    get:
+      operationId: listDeals
+      tags: [deals]
+      summary: Paginated deals list
+      description: >
+        PRD §10: "Paginated deals list; filters: year, month, day,
+        stockSymbol, side (buy/sell), dealType (bulk/block)".
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: year
+          in: query
+          schema: { type: integer, minimum: 1900 }
+        - name: month
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 12 }
+        - name: day
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 31 }
+        - name: stockSymbol
+          in: query
+          schema: { type: string }
+        - name: side
+          in: query
+          schema: { $ref: '#/components/schemas/DealSide' }
+        - name: dealType
+          in: query
+          schema: { $ref: '#/components/schemas/DealType' }
+      responses:
+        '200':
+          description: Paginated list of deals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Deal' }
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /investors/{id}:
+    get:
+      operationId: getInvestor
+      tags: [investors]
+      summary: Investor profile
+      description: >
+        PRD §10: "Investor profile: raw + normalized name, classification,
+        followed status".
+      parameters:
+        - $ref: '#/components/parameters/InvestorIdParam'
+      responses:
+        '200':
+          description: Investor profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Investor' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /investors/{id}/deals:
+    get:
+      operationId: listInvestorDeals
+      tags: [investors]
+      summary: Paginated deal history for one investor, with summary stats
+      description: >
+        PRD §10: "Paginated deal history for one investor + summary stats
+        (total buy/sell value, distinct stocks touched, first/last deal
+        date)".
+      parameters:
+        - $ref: '#/components/parameters/InvestorIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: Paginated deal history and summary stats for the investor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination, summary]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Deal' }
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  summary:
+                    $ref: '#/components/schemas/InvestorDealsSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /investors/{id}/follow:
+    post:
+      operationId: followInvestor
+      tags: [investors]
+      summary: Follow an investor
+      description: 'PRD §10: "Set followed_at = now()".'
+      parameters:
+        - $ref: '#/components/parameters/InvestorIdParam'
+      responses:
+        '200':
+          description: Investor now followed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Investor' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: unfollowInvestor
+      tags: [investors]
+      summary: Unfollow an investor
+      description: 'PRD §10: "Set followed_at = null".'
+      parameters:
+        - $ref: '#/components/parameters/InvestorIdParam'
+      responses:
+        '200':
+          description: Investor no longer followed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Investor' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /home/following:
+    get:
+      operationId: getFollowingHome
+      tags: [home]
+      summary: Followed investors and their most recent activity
+      description: >
+        PRD §10: "Followed investors + each one's 5 most-recent
+        transactions".
+      responses:
+        '200':
+          description: Followed investors with recent transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FollowingHomeEntry' }
+
+  /stocks/{symbol}:
+    get:
+      operationId: getStock
+      tags: [stocks]
+      summary: Stock profile
+      description: 'PRD §10: "Stock profile: symbol, security name".'
+      parameters:
+        - $ref: '#/components/parameters/StockSymbolParam'
+      responses:
+        '200':
+          description: Stock profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stock' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /stocks/{symbol}/deals:
+    get:
+      operationId: listStockDeals
+      tags: [stocks]
+      summary: Paginated deal history for one stock, with summary stats
+      description: >
+        PRD §10: "Paginated deal history for one stock (all involved HNIs +
+        timeline) + summary stats". PRD does not enumerate the exact
+        summary-stat fields for the stock case the way it does for the
+        investor case (§8/§10 cross-check) — see Track B report's judgment
+        calls; this summary shape mirrors the investor summary's structure
+        with stock-appropriate fields (distinct investors touched instead
+        of distinct stocks touched) as the closest direct analogue.
+      parameters:
+        - $ref: '#/components/parameters/StockSymbolParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: Paginated deal history and summary stats for the stock
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination, summary]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Deal' }
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  summary:
+                    $ref: '#/components/schemas/StockDealsSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  parameters:
+    InvestorIdParam:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+      description: investors.id (PRD §8 investors.id PK)
+    StockSymbolParam:
+      name: symbol
+      in: path
+      required: true
+      schema: { type: string }
+      description: stocks.symbol (PRD §8 stocks.symbol, unique)
+    PageParam:
+      name: page
+      in: query
+      description: >
+        1-indexed page number. Pagination parameter/envelope shape is not
+        specified in the PRD; this is a Track B judgment call (see report).
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSizeParam:
+      name: pageSize
+      in: query
+      description: Judgment call (see PageParam note).
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    BadRequest:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    Pagination:
+      description: Judgment call — pagination envelope shape is not specified in the PRD.
+      type: object
+      required: [page, pageSize, totalItems, totalPages]
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalItems: { type: integer }
+        totalPages: { type: integer }
+
+    DealType:
+      type: string
+      description: PRD §8 deals.deal_type enum.
+      enum: [bulk, block]
+
+    DealSide:
+      type: string
+      description: PRD §8 deals.side enum.
+      enum: [buy, sell]
+
+    InvestorClassification:
+      type: string
+      description: PRD §8 investors.classification enum.
+      enum: [individual, institutional, huf, proprietorship, ambiguous]
+
+    Stock:
+      description: >
+        Maps 1:1 to PRD §8 "stocks" table columns (camelCase JSON naming —
+        a Track B judgment call, see report).
+      type: object
+      required: [id, symbol, securityName, firstSeenDate, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        symbol: { type: string, example: RELIANCE }
+        securityName: { type: string, example: Reliance Industries Limited }
+        firstSeenDate: { type: string, format: date }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    StockRef:
+      description: >
+        Minimal embedded stock reference used inside Deal objects.
+        Judgment call: PRD §8 deals only stores stock_id, but a useful
+        deals listing needs the human-readable symbol/name too, so a
+        subset of Stock fields is embedded rather than the bare FK.
+      type: object
+      required: [id, symbol, securityName]
+      properties:
+        id: { type: integer, format: int64 }
+        symbol: { type: string }
+        securityName: { type: string }
+
+    Investor:
+      description: >
+        Maps 1:1 to PRD §8 "investors" table columns (camelCase JSON
+        naming; "followed status" per §10 is derived as followedAt being
+        non-null, exposed here as both the raw timestamp and a boolean
+        convenience field `isFollowed`).
+      type: object
+      required:
+        - id
+        - normalizedName
+        - rawName
+        - classification
+        - classificationMethod
+        - classificationConfidence
+        - followedAt
+        - isFollowed
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: integer, format: int64 }
+        normalizedName: { type: string }
+        rawName: { type: string }
+        classification: { $ref: '#/components/schemas/InvestorClassification' }
+        classificationMethod:
+          type: string
+          description: PRD §8 investors.classification_method (keyword | fpi_list | manual | unresolved).
+          example: keyword
+        classificationConfidence:
+          type: number
+          nullable: true
+          description: PRD §8 investors.classification_confidence, nullable; reserved for future AI scoring.
+        followedAt:
+          type: string
+          format: date-time
+          nullable: true
+        isFollowed:
+          type: boolean
+          description: Judgment call — convenience boolean derived from followedAt being non-null.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    InvestorRef:
+      description: Minimal embedded investor reference used inside Deal objects (same rationale as StockRef).
+      type: object
+      required: [id, normalizedName, rawName, classification]
+      properties:
+        id: { type: integer, format: int64 }
+        normalizedName: { type: string }
+        rawName: { type: string }
+        classification: { $ref: '#/components/schemas/InvestorClassification' }
+
+    Deal:
+      description: Maps 1:1 to PRD §8 "deals" table columns, with stock/investor FKs expanded into StockRef/InvestorRef.
+      type: object
+      required:
+        - id
+        - dealDate
+        - stock
+        - investor
+        - dealType
+        - side
+        - quantity
+        - price
+        - remarks
+        - createdAt
+      properties:
+        id: { type: integer, format: int64 }
+        dealDate: { type: string, format: date }
+        stock: { $ref: '#/components/schemas/StockRef' }
+        investor: { $ref: '#/components/schemas/InvestorRef' }
+        dealType: { $ref: '#/components/schemas/DealType' }
+        side: { $ref: '#/components/schemas/DealSide' }
+        quantity: { type: integer, format: int64 }
+        price:
+          type: number
+          description: Trade price / weighted avg. price (PRD §8 deals.price, numeric).
+        remarks: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    InvestorDealsSummary:
+      description: >
+        PRD §10 literal list for GET /api/investors/:id/deals: "total
+        buy/sell value, distinct stocks touched, first/last deal date".
+      type: object
+      required: [totalBuyValue, totalSellValue, distinctStocksTouched, firstDealDate, lastDealDate]
+      properties:
+        totalBuyValue: { type: number, description: Sum of (quantity * price) across buy-side deals. }
+        totalSellValue: { type: number, description: Sum of (quantity * price) across sell-side deals. }
+        distinctStocksTouched: { type: integer }
+        firstDealDate: { type: string, format: date, nullable: true }
+        lastDealDate: { type: string, format: date, nullable: true }
+
+    StockDealsSummary:
+      description: >
+        Judgment call (see path description for /stocks/{symbol}/deals):
+        PRD §10 does not enumerate this summary's fields explicitly the
+        way it does for the investor case; this mirrors that structure
+        with the stock-appropriate analogue (distinct investors touched).
+      type: object
+      required: [totalBuyValue, totalSellValue, distinctInvestorsTouched, firstDealDate, lastDealDate]
+      properties:
+        totalBuyValue: { type: number }
+        totalSellValue: { type: number }
+        distinctInvestorsTouched: { type: integer }
+        firstDealDate: { type: string, format: date, nullable: true }
+        lastDealDate: { type: string, format: date, nullable: true }
+
+    FollowingHomeEntry:
+      description: >
+        PRD §10: "Followed investors + each one's 5 most-recent
+        transactions" — one entry per followed investor.
+      type: object
+      required: [investor, recentDeals]
+      properties:
+        investor: { $ref: '#/components/schemas/Investor' }
+        recentDeals:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/Deal' }
