@@ -226,16 +226,15 @@ which docker
 If it differs from `/usr/bin/docker`, use the real path in the crontab line
 instead.
 
-**Dependency flagged, not silently assumed:** this line runs
-`docker compose run --rm ingestion` with no command override, which
-executes the ingestion image's default `CMD`. As of Phase 0, that `CMD` is
-still Track B's placeholder (prints a version string, does no real
-ingestion). This crontab entry is only functionally correct once Agent 1
-(ingestion, Phase 1, built in a parallel worktree) replaces that `CMD` with
-the real daily-fetch entrypoint. See `docker-compose.yml`'s top comment for
-the same flag — this is a genuine Phase 2 integration dependency between
-Agent 1's and Agent 4's work, not something invented or guessed around
-here.
+**Update, Phase 2 (resolved):** this dependency was flagged as open when
+this runbook was first drafted in Phase 1 (ingestion's `CMD` was still
+Track B's placeholder). It's since been confirmed resolved: Agent 1 wired
+`ingestion/Dockerfile`'s `CMD` to the real `ingestion-daily` entrypoint,
+and `docker compose run --rm ingestion` was run for real during Phase 2
+integration against a live Postgres, pointed at the real
+`archives.nseindia.com` endpoints — it genuinely fetched and inserted that
+day's real bulk+block deals (237 rows) and logged a real `success` row in
+`ingestion_runs`. This crontab line is functionally correct as written.
 
 ## Step 9 — Set the nightly backup crontab
 
