@@ -84,6 +84,18 @@ Given this, the saved "sample" files here should be read as: **real, network-fet
 
 ---
 
+## 1e. Real historical JSON API endpoint — CONFIRMED WORKING (2026-09-01, via user-captured browser session)
+- **Method:** the user captured real `curl` commands from their own browser's Network tab while using NSE's live "Historical - Bulk/Block deals" report page (`https://www.nseindia.com/report-detail/display-bulk-and-block-deals`), including a live, valid Akamai Bot-Manager session (`ak_bmsc`, `bm_sz`, `_abck`, `bm_sv` cookies — NSE is Akamai-protected, which is why every prior automated attempt in this project, including a retried warmed-session attempt on 2026-08-31, got blocked with an anti-bot page).
+- **Real endpoint, confirmed via a live 200 response, not `nsepython`'s documented (and never-successfully-executed) `/api/historical/{bulk-deals|block-deals}` path:**
+  `https://www.nseindia.com/api/historicalOR/bulk-block-short-deals?optionType={bulk_deals|block_deals|short_deals}&from=DD-MM-YYYY&to=DD-MM-YYYY`
+- **Real, confirmed JSON field names** (top-level `data` array of objects — replacing the previously-guessed/unknown shape):
+  `BD_DT_DATE` (e.g. `"01-SEP-2025"`), `BD_DT_ORDER` (ISO instant, e.g. `"2025-08-31T18:30:00.000Z"`), `BD_SYMBOL`, `BD_SCRIP_NAME`, `BD_CLIENT_NAME`, `BD_BUY_SELL`, `BD_QTY_TRD` (plain integer, e.g. `108000` — **not** comma-grouped, unlike the historical-CSV-download source in §1d), `BD_TP_WATP`, `BD_REMARKS`.
+- **Cross-validated against the existing CSV fixture**: the first record returned (`AGARWALTUF` / `DREAM DEAL ENTERPRISE` / `SELL` / `108000` / `148.52`, 01-SEP-2025) matches `nse_bulk_historical_1yr_sample.csv`'s corresponding row exactly (`1,08,000` with commas stripped = `108000`) — same real underlying data via two independently-confirmed mechanisms.
+- **Important limitation, confirmed by direct testing, not assumed:** despite accepting `from`/`to`, this endpoint does **not** reliably return a full requested range — it appears to cap the response at roughly ~70-100 records (~18KB) regardless of range size. A `bulk_deals` request for a full year (`01-09-2025` to `01-09-2026`) silently returned only 70 records, all from a single date (`01-SEP-2025`); a `block_deals` request for one week returned all 3 real trading days cleanly (block volume is low enough to fit under the same cap). **This is a row/size cap, not the date-range cap the PRD assumed** — bulk deals run ~150-250/trading-day, so a multi-day bulk request will silently truncate almost immediately. This endpoint is best suited to small (day-level) queries, not a bulk historical export; the CSV-download mechanism in §1d remains the confirmed, untruncated path for large historical ranges (its real fixtures are 26,337 and 2,275 rows respectively, far past this endpoint's apparent cap).
+- **Durability caveat:** this worked because of session cookies captured from a real, currently-logged-in browser session. Akamai reissued a fresh `_abck` cookie (1-year `Expires`) on the successful response, a good sign for short-term reuse, but this is not a credential that can be safely hardcoded into a long-running nightly ingestion job — Akamai sessions are tied to browser/TLS fingerprinting and can expire or be revoked independently of that `Expires` date. Treat this as useful for a human-supervised, interactive backfill session (re-capturing cookies as needed), not as a drop-in replacement for the daily cron's confirmed, unauthenticated `archives.nseindia.com` CSV fetch (§1a/§1b).
+
+---
+
 ## 2. What did NOT work, and exactly why
 
 ### 2a. Direct network calls from this sandbox (curl / Python requests / nsepython's own HTTP calls) — BLOCKED at the proxy
