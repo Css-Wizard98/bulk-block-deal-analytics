@@ -89,12 +89,12 @@ services:
     restart: unless-stopped
     environment:
       PORT: 3000
-      DATABASE_URL: postgres://bulkblock:bulkblock_dev_password@postgres:5432/bulk_block_deals
+      DATABASE_URL: postgres://bulkblock:bulkblock_dev_password@172.31.0.102:5432/bulk_block_deals
     ports:
       - "3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
     healthcheck:
       # node:20-slim has no curl/wget by default; use Node's own http client
       # (already present in the image) against the /health route Track B's
